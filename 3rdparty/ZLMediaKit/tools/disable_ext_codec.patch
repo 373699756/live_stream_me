@@ -1,0 +1,64 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2780700..a5cba8f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -555,7 +555,7 @@ add_subdirectory(3rdpart)
+ 
+ add_subdirectory(src)
+ 
+-add_subdirectory(ext-codec)
++#add_subdirectory(ext-codec)
+ 
+ if(ENABLE_SRT)
+   add_subdirectory(srt)
+diff --git a/api/source/mk_recorder.cpp b/api/source/mk_recorder.cpp
+index 7e5c9df..5bc32f6 100644
+--- a/api/source/mk_recorder.cpp
++++ b/api/source/mk_recorder.cpp
+@@ -12,6 +12,7 @@
+ #include "Rtmp/FlvMuxer.h"
+ #include "Record/Recorder.h"
+ #include "Record/MP4Reader.h"
++#include "Common/MultiMediaSourceMuxer.h"
+ 
+ using namespace std;
+ using namespace toolkit;
+diff --git a/src/Extension/Factory.cpp b/src/Extension/Factory.cpp
+index 80affb7..d321bb7 100644
+--- a/src/Extension/Factory.cpp
++++ b/src/Extension/Factory.cpp
+@@ -21,20 +21,20 @@ namespace mediakit {
+ 
+ static std::unordered_map<int, const CodecPlugin *> s_plugins;
+ 
+-REGISTER_CODEC(vp8_plugin);
+-REGISTER_CODEC(vp9_plugin);
+-REGISTER_CODEC(h264_plugin);
+-REGISTER_CODEC(h265_plugin);
+-REGISTER_CODEC(av1_plugin);
+-REGISTER_CODEC(jpeg_plugin);
+-REGISTER_CODEC(aac_plugin);
+-REGISTER_CODEC(opus_plugin);
+-REGISTER_CODEC(g711a_plugin)
+-REGISTER_CODEC(g711u_plugin);
+-REGISTER_CODEC(l16_plugin);
+-REGISTER_CODEC(mp3_plugin);
+-REGISTER_CODEC(mp2v_plugin);
+-REGISTER_CODEC(mp2a_plugin);
++// REGISTER_CODEC(vp8_plugin);
++// REGISTER_CODEC(vp9_plugin);
++// REGISTER_CODEC(h264_plugin);
++// REGISTER_CODEC(h265_plugin);
++// REGISTER_CODEC(av1_plugin);
++// REGISTER_CODEC(jpeg_plugin);
++// REGISTER_CODEC(aac_plugin);
++// REGISTER_CODEC(opus_plugin);
++// REGISTER_CODEC(g711a_plugin)
++// REGISTER_CODEC(g711u_plugin);
++// REGISTER_CODEC(l16_plugin);
++// REGISTER_CODEC(mp3_plugin);
++// REGISTER_CODEC(mp2v_plugin);
++// REGISTER_CODEC(mp2a_plugin);
+ 
+ void Factory::registerPlugin(const CodecPlugin &plugin) {
+     InfoL << "Load codec: " << getCodecName(plugin.getCodec());

@@ -1,0 +1,483 @@
+/**
+ * 嵌入式流媒体服务器
+ * 海思SDK获取码流 + ZLMediaKit流媒体服务
+ *
+ * 编译 (himix200):
+ * arm-himix200v002-linux-g++ -o media_server media_server.cpp \
+ *   -I$(ZLMAKE_ROOT)/install/include \
+ *   -L$(ZLMAKE_ROOT)/install/lib \
+ *   -L$(ZLMAKE_ROOT)/build/3rdpart/ZLToolKit/lib \
+ *   -lmk_api -lzlmediakit -lZLToolKit -lssl -lcrypto -lsrtp2 -lusrsctp -lpthread -lrt \
+ *   -lhi3516dv300_mp  # 海思SDK库
+ */
+
+#include "mk_media.h"
+#include "mk_util.h"
+#include "mk_common.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <time.h>
+#include <sys/time.h>
+
+#include "mk_mediakit.h"
+
+#include "media_server.h"
+#include "../../hisi_inc/hi_comm_venc.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+//==============================================================================
+// 配置参数
+//==============================================================================
+#define STREAM_APP    "live"
+#define STREAM_ID     "stream"
+#define ENABLE_HLS    1        // 0=禁用HLS (ZLMediaKit库未开启ENABLE_MP4)
+
+
+//==============================================================================
+// 全局变量
+//==============================================================================
+static mk_media g_media = NULL;
+static mk_h264_splitter g_splitter = NULL;
+// static bool g_track_inited = false;
+
+//==============================================================================
+// 信号处理
+//==============================================================================
+static int exit_flag = 0;
+static void s_on_exit(int sig) {
+    exit_flag = 1;
+}
+
+//==============================================================================
+// 工具函数
+//==============================================================================
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <net/if.h>
+#include <sys/ioctl.h>
+
+
+
+
+static void on_h264_frame(void *user_data, mk_h264_splitter splitter, const char *data, int size) {
+    // 不要在回调中使用usleep，这会导致帧延迟累积！
+    uint64_t dts = mk_util_get_current_millisecond();
+    // mk_frame frame = mk_frame_create(MKCodecH264, dts, dts, data, size, NULL, NULL);
+     mk_media_input_h264((mk_media)user_data, data, size, dts, dts);
+    // mk_frame_unref(frame);
+}
+
+// 修改on_h264_frame回调，接收PTS参数（需调整分帧器创建逻辑）
+// static void on_h264_frame(void *user_data, mk_h264_splitter splitter, 
+//                          const char *data, int size, uint64_t pts, uint64_t dts) {
+//     mk_media_input_h264((mk_media)user_data, data, size, pts, dts);
+// }
+
+// static unsigned char sps[128], pps[128];
+// static int sps_len = 0, pps_len = 0;
+// static uint8_t KeyBuffer[2*1024*1024] = {0};
+
+void Hisi_Send_ZLMediaKit_Stream(VENC_STREAM_S *pstStream)
+{
+
+    for (uint32_t i = 0; i < pstStream->u32PackCount; i++)
+    {
+        uint8_t* pH264Buffer = pstStream->pstPack[i].pu8Addr + pstStream->pstPack[i].u32Offset;
+        uint32_t H264len = pstStream->pstPack[i].u32Len - pstStream->pstPack[i].u32Offset ;
+        uint64_t pts_ms = pstStream->pstPack[0].u64PTS /1000;
+        if (pts_ms == 0) {
+            // 兜底：若海思PTS未初始化，使用系统当前时间
+            pts_ms = mk_util_get_current_millisecond();
+        }
+
+
+        if (!pH264Buffer || 0 == H264len)
+        {
+            continue;
+        }
+
+        mk_h264_splitter_input_data(g_splitter, pH264Buffer, H264len);
+        // mk_h264_splitter_input_data_with_pts(g_splitter, pH264Buffer, H264len, pts_ms,  pts_ms);
+    }
+
+
+    #if 0
+    for (uint32_t i = 0; i < pstStream->u32PackCount; i++)
+    {
+        // printf("pstStream->u32PackCount = %d, pstStream->pstPack[%d].DataType.enH264EType = %d, len=%d, offset=%d\n",
+        // 						pstStream->u32PackCount,  i, pstStream->pstPack[i].DataType.enH264EType,
+        // 						pstStream->pstPack[i].u32Len, pstStream->pstPack[i].u32Offset);
+        if(pstStream->pstPack[i].DataType.enH264EType == H264E_NALU_SPS)
+        {
+            uint32_t spslen = pstStream->pstPack[i].u32Len - pstStream->pstPack[i].u32Offset;
+            uint8_t* pH254SpsBuffer = pstStream->pstPack[i].pu8Addr + pstStream->pstPack[i].u32Offset;
+
+            memcpy(sps, pH254SpsBuffer, spslen);
+            sps_len = spslen;
+
+            // dump_hex("sps", sps, sps_len);
+            continue;
+
+        }
+        else if(pstStream->pstPack[i].DataType.enH264EType == H264E_NALU_PPS)
+        {
+
+            uint32_t ppslen = pstStream->pstPack[i].u32Len - pstStream->pstPack[i].u32Offset;
+            uint8_t* pH254PpsBuffer = pstStream->pstPack[i].pu8Addr + pstStream->pstPack[i].u32Offset;
+
+            memcpy(pps, pH254PpsBuffer, ppslen);
+            pps_len = ppslen;
+            // dump_hex("pps", pps, pps_len);
+            continue;
+        }
+        else if (pstStream->pstPack[i].DataType.enH264EType == H264E_NALU_SEI)
+        {
+            continue;   //这个sei忽略掉
+        }
+        else if ((pstStream->pstPack[i].DataType.enH264EType == H264E_NALU_IDRSLICE )
+            || (pstStream->pstPack[i].DataType.enH264EType == H264E_NALU_PSLICE))
+        {
+
+            uint8_t* pH264Buffer = pstStream->pstPack[i].pu8Addr + pstStream->pstPack[i].u32Offset;
+            uint32_t H264len = pstStream->pstPack[i].u32Len - pstStream->pstPack[i].u32Offset ;
+            if (H264len > 4)
+            {
+                int nalu_type = pH264Buffer[4] & 0x1f; 
+                int bKeyframe  = (nalu_type == 0x05) ? 1 : 0;
+                
+                        // IDR插入SPS/PPS
+                int keyBufferLen = 0;
+                if (bKeyframe && sps_len && pps_len) {
+                    memset(KeyBuffer, 0x00, sizeof(KeyBuffer));
+                    memcpy(KeyBuffer + keyBufferLen, sps, sps_len);
+                    keyBufferLen += sps_len;
+        
+                    memcpy(KeyBuffer + keyBufferLen, pps, pps_len); 
+                    keyBufferLen += pps_len;
+
+                    sps_len = 0;
+                    pps_len = 0;
+                }
+
+                if (bKeyframe)
+                {
+                    memcpy(KeyBuffer + keyBufferLen, pH264Buffer, H264len);
+                    keyBufferLen += H264len;
+                    mk_h264_splitter_input_data(g_splitter, (const char *)KeyBuffer, keyBufferLen);
+                }
+                else
+                {
+                            // 所有帧都通过分帧器发送，分帧器会自动识别SPS/PPS并标记为配置帧
+                    mk_h264_splitter_input_data(g_splitter, (const char *)pH264Buffer, H264len);
+                }
+
+            }
+
+        }
+    }
+    #endif
+
+}
+
+//==============================================================================
+// ZLMediaKit 回调
+//==============================================================================
+void on_media_close(void* user_data) {
+    printf("[ZLMediaKit] 媒体源被关闭\n");
+    // g_track_inited = false;
+}
+
+
+// 按照json转义规则转义webrtc answer sdp  [AUTO-TRANSLATED:b9373d68]
+// Escape the webrtc answer sdp according to json escape rules
+static char *escape_string(const char *ptr){
+    // 每个字符最多转义为2个字符，所以分配 2*len + 1
+    size_t len = strlen(ptr);
+    char *escaped = malloc(2 * len + 1);
+    if (!escaped) return NULL;
+    char *ptr_escaped = escaped;
+    while (1) {
+        switch (*ptr) {
+            case '\r': {
+                *(ptr_escaped++) = '\\';
+                *(ptr_escaped++) = 'r';
+                break;
+            }
+            case '\n': {
+                *(ptr_escaped++) = '\\';
+                *(ptr_escaped++) = 'n';
+                break;
+            }
+            case '\t': {
+                *(ptr_escaped++) = '\\';
+                *(ptr_escaped++) = 't';
+                break;
+            }
+            case '\\':
+            case '"': {
+                *(ptr_escaped++) = '\\';
+                *(ptr_escaped++) = *ptr;
+                break;
+            }
+            default: {
+                *(ptr_escaped++) = *ptr;
+                if (!*ptr) {
+                    return escaped;
+                }
+                break;
+            }
+        }
+        ++ptr;
+    }
+}
+
+static void on_mk_webrtc_get_answer_sdp_func(void *user_data, const char *answer, const char *err) {
+    const char *response_header[] = { "Content-Type", "application/json", "Access-Control-Allow-Origin", "*" , NULL};
+    if (answer) {
+        answer = escape_string(answer);
+    }
+    size_t len = answer ? 2 * strlen(answer) : 1024;
+    char *response_content = (char *)malloc(len);
+
+    if (answer) {
+        snprintf(response_content, len,
+                 "{"
+                 "\"sdp\":\"%s\","
+                 "\"type\":\"answer\","
+                 "\"code\":0"
+                 "}",
+                 answer);
+    } else {
+        snprintf(response_content, len,
+                 "{"
+                 "\"msg\":\"%s\","
+                 "\"code\":-1"
+                 "}",
+                 err);
+    }
+
+    mk_http_response_invoker_do_string(user_data, 200, response_header, response_content);
+    mk_http_response_invoker_clone_release(user_data);
+    free(response_content);
+    if (answer) {
+        free((void*)answer);
+    }
+}
+
+
+
+
+void API_CALL on_mk_media_changed(int regist, const mk_media_source sender) {
+    printf("=================>Media %s\n",
+           regist ? "注册" : "注销");
+};
+
+
+
+
+
+
+
+/**
+ * 收到http api请求广播(包括GET/POST)
+ * @param parser http请求内容对象
+ * @param invoker 执行该invoker返回http回复
+ * @param consumed 置1则说明我们要处理该事件
+ * @param sender http客户端相关信息
+ * Receive http api request broadcast (including GET/POST)
+ * @param parser http request content object
+ * @param invoker Execute this invoker to return http reply
+ * @param consumed Set to 1 if we want to handle this event
+ * @param sender http client related information
+ 
+ * [AUTO-TRANSLATED:39435e52]
+ */
+// 测试url : http://127.0.0.1/api/test  [AUTO-TRANSLATED:4776d7a3]
+// Test url: http://127.0.0.1/api/test
+void API_CALL on_mk_http_request(const mk_parser parser,
+                                 const mk_http_response_invoker invoker,
+                                 int *consumed,
+                                 const mk_sock_info sender) {
+
+    const char *url = mk_parser_get_url(parser);
+    *consumed = 1;
+
+    if (strcmp(url, "/index/api/webrtc") == 0) {
+        // 拦截api: /index/api/webrtc  [AUTO-TRANSLATED:1db21d1c]
+        // Intercept api: /index/api/webrtc
+        char rtc_url[1024];
+        snprintf(rtc_url, sizeof(rtc_url), "rtc://%s/%s/%s?%s", mk_parser_get_header(parser, "Host"),
+                 mk_parser_get_url_param(parser, "app"), mk_parser_get_url_param(parser, "stream"),
+                 mk_parser_get_url_params(parser));
+
+        mk_webrtc_get_answer_sdp(mk_http_response_invoker_clone(invoker), on_mk_webrtc_get_answer_sdp_func,
+                                 mk_parser_get_url_param(parser, "type"), mk_parser_get_content(parser, NULL), rtc_url);
+    } else {
+        *consumed = 0;
+        return;
+    }
+}
+
+
+// 获取本机IP地址
+static int get_local_ip(const char *ifname, char *ip, size_t ip_len) {
+    int fd;
+    struct ifreq ifr;
+
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        return -1;
+    }
+
+    memset(&ifr, 0, sizeof(ifr));
+    strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+    ifr.ifr_name[IFNAMSIZ - 1] = '\0';
+
+    if (ioctl(fd, SIOCGIFADDR, &ifr) < 0) {
+        // 尝试eth0失败时，尝试获取任意可用IP
+        // 默认返回127.0.0.1
+        strncpy(ip, "127.0.0.1", ip_len);
+        return -1;
+    }
+
+    struct sockaddr_in *addr = (struct sockaddr_in *)&ifr.ifr_addr;
+    inet_ntop(AF_INET, &addr->sin_addr, ip, ip_len);
+    close(fd);
+    return 0;
+}
+
+
+//==============================================================================
+// 主函数
+//==============================================================================
+int media_server_init() {
+
+    printf("============================================\n");
+    printf("  嵌入式流媒体服务器\n");
+    printf("  海思SDK + ZLMediaKit\n");
+    printf("============================================\n");
+
+char *ini_path = mk_util_get_exe_dir("./config.ini");
+    mk_config config = {
+            .ini = ini_path,
+            .ini_is_path = 1,
+            .log_level = 0,
+            .log_mask = LOG_CONSOLE,
+            .log_file_path = NULL,
+            .log_file_days = 0,
+            .ssl = NULL,
+            .ssl_is_path = 1,
+            .ssl_pwd = NULL,
+            .thread_num = 0
+    };
+    mk_env_init(&config);
+    mk_free(ini_path);
+
+    mk_http_server_start(80, 0);
+    mk_rtsp_server_start(554, 0);
+    mk_rtmp_server_start(1935, 0);
+ #if 0   
+    mk_rtc_server_start(atoi(mk_get_option("rtc.port")));
+#endif
+    mk_events events = {
+            .on_mk_media_changed = on_mk_media_changed,
+            .on_mk_media_publish = NULL,
+            .on_mk_media_play = NULL,
+            .on_mk_media_not_found = NULL,
+            .on_mk_media_no_reader = NULL,
+            .on_mk_http_request = on_mk_http_request,
+            .on_mk_http_access = NULL,
+            .on_mk_http_before_access = NULL,
+            .on_mk_rtsp_get_realm = NULL,
+            .on_mk_rtsp_auth = NULL,
+            .on_mk_record_mp4 = NULL,
+            .on_mk_shell_login = NULL,
+            .on_mk_flow_report = NULL
+    };
+    mk_events_listen(&events);
+
+    g_media = mk_media_create("__defaultVhost__", STREAM_APP, STREAM_ID, 0, 0, 0);
+    
+    // 创建H264视频轨道
+    codec_args video_args = {
+        .video = {
+            .width = 1920,
+            .height = 1080,
+            .fps = 30
+            // .bitrate = 4096   // 码率(kbps)
+        }
+    };
+    
+    // 创建H264轨道
+    mk_track h264_track = mk_track_create(MKCodecH264, &video_args);
+    if (!h264_track) {
+        printf("[错误] 创建H264轨道失败!\n");
+        mk_media_release(g_media);
+        g_media = NULL;
+        return -1;
+    }
+    
+    // 初始化轨道到媒体源
+    mk_media_init_track(g_media, h264_track);
+
+    mk_track_unref(h264_track); // 媒体源已持有引用，释放局部引用int ret = mk_media_init_track(g_media, h264_track);
+
+
+    // mk_media_init_video(g_media, 0, 1920, 1080, 25,4096);
+    
+    mk_media_init_complete(g_media);
+    // printf("[ZLMediaKit] H264视频轨道已初始化并完成 (1920x1080, 25fps)\n");
+
+#if 1
+    // 创建h264分帧器
+    g_splitter = mk_h264_splitter_create(on_h264_frame, g_media, 0);
+    if (!g_splitter) {
+        printf("[错误] 创建H264分帧器失败!\n");
+        return -1;
+    }
+#endif        
+    signal(SIGINT, s_on_exit);// 设置退出信号
+
+    // 获取本机IP地址
+    char local_ip[64] = {0};
+    get_local_ip("eth0", local_ip, sizeof(local_ip));
+    printf("\n============================================\n");
+    printf("  服务已启动! 客户端可使用以下地址拉流:\n");
+    printf("============================================\n");
+    printf("  本机IP: %s\n\n", local_ip);
+    printf("  RTMP:     rtmp://%s/%s/%s\n", local_ip, STREAM_APP, STREAM_ID);
+    printf("  HTTP-FLV: http://%s/%s/%s/flv\n", local_ip, STREAM_APP, STREAM_ID);
+    printf("  RTSP:     rtsp://%s/%s/%s\n", local_ip, STREAM_APP, STREAM_ID);
+    printf("============================================\n");
+    printf("  按 Ctrl+C 退出\n");
+    printf("============================================\n");
+
+    return 0;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+void stop_zlMediaKit_server()
+{
+    // 清理
+    printf("\n[退出] 停止服务...\n");
+    if (g_splitter) {
+        mk_h264_splitter_release(g_splitter);
+        g_splitter = NULL;
+    }
+    if (g_media) {
+        mk_media_release(g_media);
+        g_media = NULL;
+    }
+    mk_stop_all_server();
+}

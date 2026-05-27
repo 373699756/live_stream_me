@@ -1,0 +1,8 @@
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/lib/libz.so.1.3.1
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/lib/libz.so.1
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/lib/libz.so
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/lib/libz.a
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/include/zconf.h
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/include/zlib.h
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/share/man/man3/zlib.3
+/home/alientek/hisi/ZLMediaKit/zlib-1.3.1/install/share/pkgconfig/zlib.pc

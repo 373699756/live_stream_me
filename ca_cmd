@@ -1,0 +1,2 @@
+ openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=webrtc" -keyout default.pem -out default.pem
+ openssl pkcs12 -export -in default.pem -inkey default.pem -out default.p12 -passout pass:zlm

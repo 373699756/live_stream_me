@@ -1,0 +1,265 @@
+diff --git a/3rdpart/media-server b/3rdpart/media-server
+--- a/3rdpart/media-server
++++ b/3rdpart/media-server
+@@ -1 +1 @@
+-Subproject commit 21c4451ff2e4c4bb1c817e606c8b4e5deac1e719
++Subproject commit 21c4451ff2e4c4bb1c817e606c8b4e5deac1e719-dirty
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+old mode 100644
+new mode 100755
+index 2780700..1469dd9
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -205,7 +205,13 @@ if(UNIX)
+   if("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+     set(COMPILE_OPTIONS_DEFAULT ${COMPILE_OPTIONS_DEFAULT} "-g3")
+   else()
+-    find_program(OBJCOPY_FOUND objcopy)
++    #find_program(OBJCOPY_FOUND objcopy)
++    # 优先使用交叉编译的 objcopy (CMAKE_OBJCOPY)
++    if(CMAKE_OBJCOPY AND EXISTS "${CMAKE_OBJCOPY}")
++      set(OBJCOPY_FOUND "${CMAKE_OBJCOPY}")
++    else()
++      find_program(OBJCOPY_FOUND objcopy)
++    endif()
+     if (OBJCOPY_FOUND AND ENABLE_OBJCOPY)
+       set(COMPILE_OPTIONS_DEFAULT ${COMPILE_OPTIONS_DEFAULT} "-g3")
+     endif()
+@@ -553,9 +559,10 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdpart)
+ 
+ add_subdirectory(3rdpart)
+ 
++add_subdirectory(ext-codec)
++
+ add_subdirectory(src)
+ 
+-add_subdirectory(ext-codec)
+ 
+ if(ENABLE_SRT)
+   add_subdirectory(srt)
+diff --git a/api/CMakeLists.txt b/api/CMakeLists.txt
+old mode 100644
+new mode 100755
+index ca622a6..b44f443
+--- a/api/CMakeLists.txt
++++ b/api/CMakeLists.txt
+@@ -87,17 +87,24 @@ endif()
+ string(TOLOWER ${CMAKE_BUILD_TYPE} CMAKE_BUILD_TYPE_LOWER)
+ if(UNIX AND ENABLE_OBJCOPY)
+   if("${CMAKE_BUILD_TYPE_LOWER}" STREQUAL "release")
+-    find_program(OBJCOPY_FOUND objcopy)
+-    if (OBJCOPY_FOUND)
++    # 强制使用交叉编译的 objcopy (CMAKE_OBJCOPY 由 toolchain 文件设置)
++    if(CMAKE_OBJCOPY)
++      set(OBJCOPY_PROGRAM "${CMAKE_OBJCOPY}")
++      get_target_property(MK_API_TYPE mk_api TYPE)
++      if(MK_API_TYPE STREQUAL "SHARED_LIBRARY")
++        set(MK_API_LIB "libmk_api.so")
++      else()
++        set(MK_API_LIB "libmk_api.a")
++      endif()
+       add_custom_command(TARGET mk_api
+         POST_BUILD
+-        COMMAND objcopy --only-keep-debug ${EXECUTABLE_OUTPUT_PATH}/libmk_api.so ${EXECUTABLE_OUTPUT_PATH}/libmk_api.so.debug
+-        COMMAND objcopy --strip-all ${EXECUTABLE_OUTPUT_PATH}/libmk_api.so
+-        COMMAND objcopy --add-gnu-debuglink=${EXECUTABLE_OUTPUT_PATH}/libmk_api.so.debug ${EXECUTABLE_OUTPUT_PATH}/libmk_api.so
++        COMMAND ${OBJCOPY_PROGRAM} --only-keep-debug ${EXECUTABLE_OUTPUT_PATH}/${MK_API_LIB} ${EXECUTABLE_OUTPUT_PATH}/${MK_API_LIB}.debug
++        COMMAND ${OBJCOPY_PROGRAM} --strip-all ${EXECUTABLE_OUTPUT_PATH}/${MK_API_LIB}
++        COMMAND ${OBJCOPY_PROGRAM} --add-gnu-debuglink=${EXECUTABLE_OUTPUT_PATH}/${MK_API_LIB}.debug ${EXECUTABLE_OUTPUT_PATH}/${MK_API_LIB}
+       )
+-      install(FILES ${EXECUTABLE_OUTPUT_PATH}/libmk_api.so.debug DESTINATION ${INSTALL_PATH_RUNTIME})
++      install(FILES ${EXECUTABLE_OUTPUT_PATH}/${MK_API_LIB}.debug DESTINATION ${INSTALL_PATH_RUNTIME})
+     else()
+-      message(STATUS "not found objcopy, generate libmk_api.so.debug skip")
++      message(WARNING "CMAKE_OBJCOPY not set, skip generating debug symbols")
+     endif()
+   endif()
+ endif()
+diff --git a/api/source/mk_recorder.cpp b/api/source/mk_recorder.cpp
+index 7e5c9df..5bc32f6 100644
+--- a/api/source/mk_recorder.cpp
++++ b/api/source/mk_recorder.cpp
+@@ -12,6 +12,7 @@
+ #include "Rtmp/FlvMuxer.h"
+ #include "Record/Recorder.h"
+ #include "Record/MP4Reader.h"
++#include "Common/MultiMediaSourceMuxer.h"
+ 
+ using namespace std;
+ using namespace toolkit;
+diff --git a/ext-codec/CMakeLists.txt b/ext-codec/CMakeLists.txt
+old mode 100644
+new mode 100755
+index 5fefad0..feff64a
+--- a/ext-codec/CMakeLists.txt
++++ b/ext-codec/CMakeLists.txt
+@@ -30,17 +30,28 @@ file(GLOB EXT_SRC_LIST
+         ${CMAKE_CURRENT_SOURCE_DIR}/*.h
+         ${CMAKE_CURRENT_SOURCE_DIR}/*.hpp)
+ 
++# ext-codec 提供给 MediaKit 的编解码扩展实现。
++# 当 MediaKit 以共享库方式构建时，ext-codec 也做成共享库会与 zlmediakit
++# 形成循环依赖: ext-codec -> zlmediakit -> ext-codec。
++# 因此这里始终构建为静态库，再并入最终的 zlmediakit / MediaServer。
+ add_library(ext-codec STATIC ${EXT_SRC_LIST})
+ add_library(ZLMediaKit::ext-codec ALIAS ext-codec)
+ 
+ target_compile_options(ext-codec PRIVATE ${COMPILE_OPTIONS_DEFAULT})
+ target_compile_definitions(ext-codec PUBLIC ${COMPILE_DEFINITIONS})
+ 
+-target_link_libraries(ext-codec PRIVATE ZLMediaKit::MediaKit ZLMediaKit::ToolKit ${LINK_LIBRARIES})
++# ext-codec 仅通过头文件使用 MediaKit/ToolKit 类型。
++# 不在这里显式链接 zlmediakit / ZLToolKit，避免形成:
++#   ext-codec -> zlmediakit -> ext-codec
++# 其未解析符号由最终的 zlmediakit / MediaServer 在链接阶段统一解析。
+ 
+ target_include_directories(ext-codec
+         PRIVATE
+         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
++        "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"
++        "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/3rdpart/ZLToolKit/src>"
++        "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/3rdpart/media-server/libflv/include>"
++        "$<BUILD_INTERFACE:${CMAKE_BINARY_DIR}>"
+         PUBLIC
+         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>"
+         ${INCLUDE_DIRECTORIES})
+diff --git a/server/CMakeLists.txt b/server/CMakeLists.txt
+old mode 100644
+new mode 100755
+index 9f063e4..20d72ed
+--- a/server/CMakeLists.txt
++++ b/server/CMakeLists.txt
+@@ -75,17 +75,24 @@ install(TARGETS MediaServer DESTINATION ${INSTALL_PATH_RUNTIME})
+ string(TOLOWER ${CMAKE_BUILD_TYPE} CMAKE_BUILD_TYPE_LOWER)
+ if(UNIX AND ENABLE_OBJCOPY)
+   if("${CMAKE_BUILD_TYPE_LOWER}" STREQUAL "release")
+-    find_program(OBJCOPY_FOUND objcopy)
+-    if (OBJCOPY_FOUND)
++    #find_program(OBJCOPY_FOUND objcopy)
++    #if (OBJCOPY_FOUND)
++    # 强制使用交叉编译的 objcopy (CMAKE_OBJCOPY 由 toolchain 文件设置)
++    if(CMAKE_OBJCOPY)
++      set(OBJCOPY_PROGRAM "${CMAKE_OBJCOPY}")
+       add_custom_command(TARGET MediaServer
+         POST_BUILD
+-        COMMAND objcopy --only-keep-debug ${EXECUTABLE_OUTPUT_PATH}/MediaServer ${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug
+-        COMMAND objcopy --strip-all ${EXECUTABLE_OUTPUT_PATH}/MediaServer
+-        COMMAND objcopy --add-gnu-debuglink=${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug ${EXECUTABLE_OUTPUT_PATH}/MediaServer
++        #COMMAND objcopy --only-keep-debug ${EXECUTABLE_OUTPUT_PATH}/MediaServer ${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug
++        #COMMAND objcopy --strip-all ${EXECUTABLE_OUTPUT_PATH}/MediaServer
++        #COMMAND objcopy --add-gnu-debuglink=${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug ${EXECUTABLE_OUTPUT_PATH}/MediaServer
++        COMMAND ${OBJCOPY_PROGRAM} --only-keep-debug ${EXECUTABLE_OUTPUT_PATH}/MediaServer ${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug
++        COMMAND ${OBJCOPY_PROGRAM} --strip-all ${EXECUTABLE_OUTPUT_PATH}/MediaServer
++        COMMAND ${OBJCOPY_PROGRAM} --add-gnu-debuglink=${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug ${EXECUTABLE_OUTPUT_PATH}/MediaServer
+       )
+       install(FILES ${EXECUTABLE_OUTPUT_PATH}/MediaServer.debug DESTINATION ${INSTALL_PATH_RUNTIME})
+     else()
+-      message(STATUS "not found objcopy, generate MediaServer.debug skip")
++      #message(STATUS "not found objcopy, generate MediaServer.debug skip")
++      message(WARNING "CMAKE_OBJCOPY not set, skip generating debug symbols")
+     endif()
+   endif()
+ endif()
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+old mode 100644
+new mode 100755
+index 2feae7e..eb7c8a3
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -26,6 +26,20 @@ file(GLOB MediaKit_SRC_LIST
+   ${CMAKE_CURRENT_SOURCE_DIR}/*/*.cpp
+   ${CMAKE_CURRENT_SOURCE_DIR}/*/*.h)
+ 
++# ext-codec 扩展编解码器源文件（包含 h264_plugin 等）
++file(GLOB EXT_CODEC_SRC_LIST
++  ${CMAKE_SOURCE_DIR}/ext-codec/*.cpp
++  ${CMAKE_SOURCE_DIR}/ext-codec/*.c
++  ${CMAKE_SOURCE_DIR}/ext-codec/*.h
++  ${CMAKE_SOURCE_DIR}/ext-codec/*.hpp)
++list(APPEND MediaKit_SRC_LIST ${EXT_CODEC_SRC_LIST})
++
++# WebRtcProxyPusher 需要被编译到 zlmediakit 中，因为 PusherBase.cpp 依赖它
++if(ENABLE_WEBRTC)
++  list(APPEND MediaKit_SRC_LIST
++    ${CMAKE_SOURCE_DIR}/webrtc/WebRtcProxyPusher.cpp)
++endif()
++
+ if(USE_SOLUTION_FOLDERS AND (NOT GROUP_BY_EXPLORER))
+   # 在 IDE 中对文件进行分组, 源文件和头文件分开
+   set_file_group("${CMAKE_CURRENT_SOURCE_DIR}" ${MediaKit_SRC_LIST})
+@@ -33,7 +47,7 @@ endif()
+ 
+ 
+ # 添加库
+-add_library(zlmediakit STATIC ${MediaKit_SRC_LIST})
++add_library(zlmediakit ${MediaKit_SRC_LIST})
+ add_library(ZLMediaKit::MediaKit ALIAS zlmediakit)
+ 
+ set(LINK_LIBRARIES ${MK_LINK_LIBRARIES})
+diff --git a/src/Extension/Factory.cpp b/src/Extension/Factory.cpp
+old mode 100644
+new mode 100755
+index 80affb7..69f2662
+--- a/src/Extension/Factory.cpp
++++ b/src/Extension/Factory.cpp
+@@ -20,7 +20,6 @@ using namespace toolkit;
+ namespace mediakit {
+ 
+ static std::unordered_map<int, const CodecPlugin *> s_plugins;
+-
+ REGISTER_CODEC(vp8_plugin);
+ REGISTER_CODEC(vp9_plugin);
+ REGISTER_CODEC(h264_plugin);
+diff --git a/webrtc/DtlsTransport.cpp b/webrtc/DtlsTransport.cpp
+old mode 100644
+new mode 100755
+index 2480ce6..a4b8933
+--- a/webrtc/DtlsTransport.cpp
++++ b/webrtc/DtlsTransport.cpp
+@@ -23,6 +23,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ #include "logger.h"
+ #include <openssl/asn1.h>
+ #include <openssl/bn.h>
++#include <openssl/ec.h>
+ #include <openssl/err.h>
+ #include <openssl/evp.h>
+ #include <openssl/rsa.h>
+@@ -398,8 +399,37 @@ namespace RTC
+         // NOTE: https://code.google.com/p/chromium/issues/detail?id=406458
+         // NOTE: https://bugs.ruby-lang.org/issues/12324
+ 
+-        // For OpenSSL >= 1.0.2.
++        // Prefer an explicit P-256 ECDH configuration. Some OpenSSL/cross-build
++        // combinations fail during ServerKeyExchange when relying on auto ECDH.
++#if OPENSSL_VERSION_NUMBER >= 0x10101000L
++        ret = SSL_CTX_set1_curves_list(sslCtx, "P-256:X25519");
++        if (ret == 0)
++        {
++            LOG_OPENSSL_ERROR("SSL_CTX_set1_curves_list() failed");
++
++            goto error;
++        }
++#elif OPENSSL_VERSION_NUMBER >= 0x10002000L
+         SSL_CTX_set_ecdh_auto(sslCtx, 1);
++#else
++        EC_KEY* ecdh = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
++        if (!ecdh)
++        {
++            LOG_OPENSSL_ERROR("EC_KEY_new_by_curve_name() failed");
++
++            goto error;
++        }
++
++        ret = SSL_CTX_set_tmp_ecdh(sslCtx, ecdh);
++        EC_KEY_free(ecdh);
++
++        if (ret == 0)
++        {
++            LOG_OPENSSL_ERROR("SSL_CTX_set_tmp_ecdh() failed");
++
++            goto error;
++        }
++#endif
+ 
+         // Set the "use_srtp" DTLS extension.
+         for (auto it = DtlsTransport::srtpCryptoSuites.begin();

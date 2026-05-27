@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hi3516 统一播放器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 14px;
+            color: #1f2937;
+        }
+        
+        .container {
+            max-width: 1280px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 22px 26px 18px;
+            text-align: left;
+        }
+        
+        .header h1 {
+            font-size: 1.7rem;
+            margin-bottom: 6px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 0.95rem;
+        }
+        
+        .content {
+            padding: 20px;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 340px;
+            gap: 18px;
+            align-items: start;
+        }
+
+        .main-panel {
+            width: 100%;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .side-panel {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        
+        .control-panel {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 18px;
+            width: 100%;
+        }
+
+        .control-panel h2 {
+            margin-bottom: 14px !important;
+            color: #243041 !important;
+            font-size: 1rem;
+        }
+        
+        .input-row {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-group.inline {
+            flex-direction: row;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .input-group label {
+            margin-bottom: 6px;
+            font-weight: 600;
+            color: #333;
+            font-size: 12px;
+        }
+
+        .input-group.inline label {
+            margin-bottom: 0;
+            width: 72px;
+            flex: 0 0 72px;
+        }
+
+        .input-group.inline input {
+            flex: 1;
+        }
+        
+        .input-group input,
+        .input-group select {
+            padding: 10px 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 13px;
+            transition: all 0.3s;
+        }
+        
+        .input-group input:focus,
+        .input-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .control-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .protocol-box {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 12px;
+        }
+
+        .protocol-buttons {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .protocol-btn {
+            flex: none;
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            background: #fff;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.2;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .protocol-btn .icon {
+            display: inline-block;
+            margin-right: 5px;
+            font-size: 13px;
+        }
+
+        .protocol-btn:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .protocol-btn.active {
+            border-color: #667eea;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .protocol-box .hint {
+            margin-top: 8px;
+            color: #6b7280;
+            font-size: 11px;
+        }
+        
+        .button-group {
+            display: flex;
+            flex-direction: row;
+            gap: 10px;
+        }
+        
+        button {
+            width: auto;
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #333;
+        }
+        
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+        
+        .btn-screenshot {
+            background: #4caf50;
+            color: white;
+        }
+        
+        .btn-screenshot:hover {
+            background: #45a049;
+        }
+        
+        .player-container {
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            padding-top: 56.25%; /* 16:9 */
+            width: min(100%, 1120px);
+            margin: 0 auto;
+            box-shadow: 0 22px 50px rgba(15, 23, 42, 0.28);
+        }
+        
+        #videoPlayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .info-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 10px;
+            width: 100%;
+        }
+        
+        .info-card {
+            background: #f8f9fa;
+            padding: 14px 14px 12px;
+            border-radius: 10px;
+            border-left: 3px solid #667eea;
+        }
+        
+        .info-card .label {
+            font-size: 10px;
+            color: #666;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        
+        .info-card .value {
+            font-size: 16px;
+            font-weight: 700;
+            color: #333;
+        }
+        
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .status.connected {
+            background: #4caf50;
+            color: white;
+        }
+        
+        .status.disconnected {
+            background: #f44336;
+            color: white;
+        }
+        
+        .status.loading {
+            background: #ff9800;
+            color: white;
+        }
+        
+        .url-display {
+            background: #263238;
+            color: #aed581;
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            word-break: break-all;
+            width: 100%;
+        }
+        
+        .quick-tips {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 12px 14px;
+            border-radius: 5px;
+            width: 100%;
+        }
+        
+        .quick-tips h3 {
+            color: #1976d2;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        
+        .quick-tips ul {
+            margin-left: 20px;
+            color: #555;
+        }
+        
+        .quick-tips li {
+            margin: 4px 0;
+            font-size: 12px;
+        }
+
+        .error-panel {
+            display: none;
+            padding: 12px 14px;
+            border-radius: 8px;
+            background: #fff4f4;
+            border: 1px solid #fecaca;
+            border-left: 4px solid #dc2626;
+            width: 100%;
+        }
+
+        .error-panel.show {
+            display: block;
+        }
+
+        .error-panel h3 {
+            margin-bottom: 8px;
+            color: #b91c1c;
+            font-size: 13px;
+        }
+
+        .error-line {
+            margin: 4px 0;
+            color: #7f1d1d;
+            font-size: 12px;
+            word-break: break-all;
+        }
+
+        @media (max-width: 760px) {
+            .content {
+                padding: 14px;
+            }
+
+            .header {
+                padding: 18px 18px 16px;
+            }
+
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            .main-panel {
+                align-items: center;
+            }
+
+            .button-group {
+                flex-direction: column;
+            }
+
+            button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎥 Hi3516DV300 统一播放器</h1>
+            <p>支持 HTTP-FLV、HTTP-TS、HLS 和 WebRTC 四种拉流方式</p>
+        </div>
+        
+        <div class="content">
+            <div class="layout">
+                <section class="main-panel">
+                    <div class="player-container">
+                        <video id="videoPlayer" controls autoplay muted></video>
+                    </div>
+
+                    <div class="info-panel">
+                        <div class="info-card">
+                            <div class="label">连接状态</div>
+                            <div class="value">
+                                <span class="status disconnected" id="status">未连接</span>
+                            </div>
+                        </div>
+
+                        <div class="info-card">
+                            <div class="label">当前协议</div>
+                            <div class="value" id="currentProtocol">HTTP-FLV</div>
+                        </div>
+
+                        <div class="info-card">
+                            <div class="label">视频编码</div>
+                            <div class="value" id="videoCodec">-</div>
+                        </div>
+
+                        <div class="info-card">
+                            <div class="label">分辨率</div>
+                            <div class="value" id="resolution">-</div>
+                        </div>
+                    </div>
+
+                    <div class="url-display" id="urlDisplay">
+                        当前播放URL: 未连接
+                    </div>
+
+                    <div class="error-panel" id="errorPanel">
+                        <h3>播放诊断</h3>
+                        <div class="error-line" id="errorOrigin">页面来源: -</div>
+                        <div class="error-line" id="errorRequest">请求地址: -</div>
+                        <div class="error-line" id="errorProbe">地址探测: -</div>
+                        <div class="error-line" id="errorStage">播放阶段: -</div>
+                        <div class="error-line" id="errorReadyState">Video.readyState: -</div>
+                        <div class="error-line" id="errorType">错误类型: -</div>
+                        <div class="error-line" id="errorDetail">错误详情: -</div>
+                    </div>
+
+                </section>
+
+                <aside class="side-panel">
+                    <div class="control-panel">
+                        <h2 style="margin-bottom: 20px; color: #333;">播放设置</h2>
+
+                        <div class="control-grid">
+                            <div class="protocol-box">
+                                <div class="input-group">
+                                    <label>播放协议</label>
+                                    <div class="protocol-buttons">
+                                        <button type="button" class="protocol-btn active" data-protocol="flv" onclick="selectProtocol('flv')"><span class="icon">⚡</span>HTTP-FLV</button>
+                                        <button type="button" class="protocol-btn" data-protocol="ts" onclick="selectProtocol('ts')"><span class="icon">📼</span>HTTP-TS</button>
+                                        <button type="button" class="protocol-btn" data-protocol="hls" onclick="selectProtocol('hls')"><span class="icon">📡</span>HLS</button>
+                                        <button type="button" class="protocol-btn" data-protocol="webrtc" onclick="selectProtocol('webrtc')"><span class="icon">🎯</span>WebRTC</button>
+                                    </div>
+                                </div>
+                                <div class="hint">切换协议后会自动重连当前地址</div>
+                            </div>
+
+                            <div>
+                                <div class="input-row">
+                                    <div class="input-group inline">
+                                        <label>服务器地址</label>
+                                        <input type="text" id="serverIP" value="192.168.1.68" placeholder="输入服务器IP">
+                                    </div>
+
+                                    <div class="input-group inline">
+                                        <label>服务器端口</label>
+                                        <input type="text" id="serverPort" value="80" placeholder="HTTP端口（默认80）.HTTP端口">
+                                    </div>
+
+                                    <div class="input-group inline">
+                                        <label>应用名称</label>
+                                        <input type="text" id="appName" value="live" placeholder="application名称">
+                                    </div>
+
+                                    <div class="input-group inline">
+                                        <label>流名称</label>
+                                        <input type="text" id="streamName" value="stream" placeholder="stream名称">
+                                    </div>
+                                </div>
+
+                                <div class="button-group">
+                                    <button class="btn-primary" onclick="startPlay()">▶ 开始播放</button>
+                                    <button class="btn-secondary" onclick="stopPlay()">⏹ 停止播放</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="quick-tips">
+                        <h3>💡 使用提示</h3>
+                        <ul>
+                            <li><strong>HTTP-FLV:</strong> 延迟1-2秒，适合实时监控，需要 flv.js 支持</li>
+                            <li><strong>HTTP-TS:</strong> 可以网页播放，推荐用 mpegts.js，通过 MSE 解封装 MPEG-TS</li>
+                            <li><strong>HLS:</strong> 延迟10-30秒，兼容性最好，Safari 原生支持</li>
+                            <li><strong>WebRTC:</strong> 延迟最低，要求服务器已开启 WebRTC 接口</li>
+                            <li><strong>推流地址:</strong> rtmp://服务器IP:1935/应用名/流名称</li>
+                            <li><strong>截图功能:</strong> 点击截图按钮可保存当前画面为PNG文件</li>
+                            <li><strong>建议:</strong> Chrome 优先 HTTP-FLV 或 WebRTC，Safari/手机优先 HLS</li>
+                        </ul>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引入播放器库 -->
+    <script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.4.12/dist/hls.min.js"></script>
+
+    <script>
+        let currentProtocol = 'flv';
+        let flvPlayer = null;
+        let tsPlayer = null;
+        let hlsPlayer = null;
+        let rtcPeer = null;
+        let videoWaitingHandler = null;
+        let videoStalledHandler = null;
+
+        function clearDiagnostics() {
+            const panel = document.getElementById('errorPanel');
+            panel.classList.remove('show');
+            document.getElementById('errorOrigin').textContent = `页面来源: ${window.location.origin || 'null(file://)'}`;
+            document.getElementById('errorRequest').textContent = '请求地址: -';
+            document.getElementById('errorProbe').textContent = '地址探测: -';
+            document.getElementById('errorStage').textContent = '播放阶段: -';
+            document.getElementById('errorReadyState').textContent = 'Video.readyState: -';
+            document.getElementById('errorType').textContent = '错误类型: -';
+            document.getElementById('errorDetail').textContent = '错误详情: -';
+        }
+
+        function showDiagnostics(requestUrl, type, detail) {
+            const panel = document.getElementById('errorPanel');
+            panel.classList.add('show');
+            document.getElementById('errorOrigin').textContent = `页面来源: ${window.location.origin || 'null(file://)'}`;
+            document.getElementById('errorRequest').textContent = `请求地址: ${requestUrl || '-'}`;
+            document.getElementById('errorType').textContent = `错误类型: ${type || '-'}`;
+            document.getElementById('errorDetail').textContent = `错误详情: ${detail || '-'}`;
+        }
+
+        function updatePlaybackStage(stage) {
+            const panel = document.getElementById('errorPanel');
+            panel.classList.add('show');
+            document.getElementById('errorStage').textContent = `播放阶段: ${stage || '-'}`;
+            updateReadyState();
+        }
+
+        function updateReadyState() {
+            const videoElement = document.getElementById('videoPlayer');
+            const readyStateMap = {
+                0: '0(HAVE_NOTHING)',
+                1: '1(HAVE_METADATA)',
+                2: '2(HAVE_CURRENT_DATA)',
+                3: '3(HAVE_FUTURE_DATA)',
+                4: '4(HAVE_ENOUGH_DATA)'
+            };
+            const value = readyStateMap[videoElement.readyState] || String(videoElement.readyState);
+            document.getElementById('errorReadyState').textContent = `Video.readyState: ${value}`;
+        }
+
+        function setProbeStatus(text) {
+            const panel = document.getElementById('errorPanel');
+            panel.classList.add('show');
+            document.getElementById('errorProbe').textContent = `地址探测: ${text || '-'}`;
+        }
+
+        function clearVideoEventHandlers() {
+            const videoElement = document.getElementById('videoPlayer');
+
+            if (videoWaitingHandler) {
+                videoElement.removeEventListener('waiting', videoWaitingHandler);
+                videoWaitingHandler = null;
+            }
+
+            if (videoStalledHandler) {
+                videoElement.removeEventListener('stalled', videoStalledHandler);
+                videoStalledHandler = null;
+            }
+
+            videoElement.onerror = null;
+        }
+        
+        // 协议选择
+        function selectProtocol(protocol) {
+            currentProtocol = protocol;
+
+            document.querySelectorAll('.protocol-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.protocol === protocol);
+            });
+            
+            const protocolLabel = {
+                flv: 'HTTP-FLV',
+                ts: 'HTTP-TS',
+                hls: 'HLS',
+                webrtc: 'WebRTC'
+            };
+            document.getElementById('currentProtocol').textContent = protocolLabel[protocol];
+            
+            if (flvPlayer || tsPlayer || hlsPlayer || rtcPeer) {
+                stopPlay();
+                setTimeout(startPlay, 500);
+            }
+        }
+        
+        // 更新状态
+        function updateStatus(text, className) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = text;
+            statusEl.className = 'status ' + className;
+        }
+        
+        // 生成播放URL
+        function generateURL() {
+            const serverIP = document.getElementById('serverIP').value;
+            const serverPort = document.getElementById('serverPort').value;
+            const appName = document.getElementById('appName').value;
+            const streamName = document.getElementById('streamName').value;
+            
+            if (!serverIP || !appName || !streamName) {
+                alert('请填写完整的服务器地址、应用名称和流名称');
+                return null;
+            }
+            
+            let url = '';
+            if (currentProtocol === 'flv') {
+                url = `http://${serverIP}:${serverPort}/${appName}/${streamName}.live.flv`;
+            } else if (currentProtocol === 'ts') {
+                url = `http://${serverIP}:${serverPort}/${appName}/${streamName}.live.ts`;
+            } else if (currentProtocol === 'hls') {
+                url = `http://${serverIP}:${serverPort}/${appName}/${streamName}/hls.m3u8`;
+            } else {
+                url = `http://${serverIP}:${serverPort}/index/api/webrtc?app=${appName}&stream=${streamName}&type=play`;
+            }
+            
+            return url;
+        }
+        
+        // 开始播放
+        function startPlay() {
+            const url = generateURL();
+            if (!url) return;
+            
+            // 停止之前的播放
+            stopPlay();
+            
+            // 更新URL显示
+            document.getElementById('urlDisplay').textContent = `当前播放URL: ${url}`;
+            clearDiagnostics();
+            updateStatus('连接中...', 'loading');
+            updatePlaybackStage('开始拉流');
+            
+            if (currentProtocol === 'flv') {
+                playFLV(url);
+            } else if (currentProtocol === 'ts') {
+                playTS(url);
+            } else if (currentProtocol === 'hls') {
+                playHLS(url);
+            } else {
+                playWebRTC(url);
+            }
+        }
+        
+        // HTTP-FLV播放
+        function playFLV(url) {
+            if (!flvjs.isSupported()) {
+                updatePlaybackStage('浏览器不支持 flv.js');
+                showDiagnostics(url, 'flvjs_not_supported', '当前浏览器不支持 flv.js 所需的 MSE 能力');
+                alert('您的浏览器不支持HTTP-FLV播放，请使用Chrome浏览器或切换到HLS协议');
+                return;
+            }
+            
+            const videoElement = document.getElementById('videoPlayer');
+            let connectedMarked = false;
+
+            clearVideoEventHandlers();
+            videoElement.muted = true;
+            videoElement.playsInline = true;
+            setProbeStatus('未主动探测，避免额外占用直播连接');
+
+            function markConnected() {
+                if (connectedMarked) {
+                    return;
+                }
+                connectedMarked = true;
+                updateStatus('已连接', 'connected');
+                updatePlaybackStage('已收到媒体并开始播放');
+                updateVideoInfo();
+            }
+
+            updatePlaybackStage('创建 flv.js 播放器');
+            
+            flvPlayer = flvjs.createPlayer({
+                type: 'flv',
+                url: url,
+                isLive: true,
+                hasAudio: false,
+                hasVideo: true,
+                cors: true
+            }, {
+                enableWorker: false,
+                enableStashBuffer: false,
+                stashInitialSize: 128,
+                lazyLoad: false,
+                deferLoadAfterSourceOpen: false,
+                autoCleanupSourceBuffer: false,
+                seekType: 'range'
+            });
+            
+            flvPlayer.attachMediaElement(videoElement);
+            updatePlaybackStage('已绑定 video 元素');
+            flvPlayer.load();
+            updatePlaybackStage('已调用 load()，等待服务器返回 FLV 数据');
+
+            flvPlayer.on(flvjs.Events.RECOVERED_EARLY_EOF, () => {
+                updatePlaybackStage('连接短暂中断后已恢复');
+                showDiagnostics(url, 'recovered_early_eof', '连接出现短暂中断，但 flv.js 已自动恢复');
+            });
+
+            flvPlayer.on(flvjs.Events.STATISTICS_INFO, (stats) => {
+                if (stats && typeof stats.speed === 'number') {
+                    updatePlaybackStage(`正在接收 FLV 数据，速度 ${stats.speed} KB/s`);
+                }
+            });
+
+            flvPlayer.on(flvjs.Events.ERROR, (errorType, errorDetail, errorInfo) => {
+                console.error('FLV播放错误:', errorType, errorDetail, errorInfo);
+                updateStatus('连接失败', 'disconnected');
+                updatePlaybackStage('flv.js 报错');
+                showDiagnostics(
+                    url,
+                    errorType,
+                    `${errorDetail || ''} ${errorInfo ? JSON.stringify(errorInfo) : ''}`.trim()
+                );
+                alert(`播放失败: ${errorDetail}\n\n请检查:\n1. SRS服务器是否启动\n2. 推流是否正常\n3. 网络连接是否正常`);
+            });
+            
+            flvPlayer.on(flvjs.Events.MEDIA_INFO, (mediaInfo) => {
+                console.log('媒体信息:', mediaInfo);
+                document.getElementById('videoCodec').textContent = 
+                    mediaInfo.videoCodec || 'H.264';
+                updatePlaybackStage('已解析到媒体信息');
+                markConnected();
+            });
+            
+            flvPlayer.play().catch(err => {
+                console.error('播放失败:', err);
+                const detail = err && err.message ? err.message : String(err);
+                if (detail.includes('interrupted by a call to pause')) {
+                    updatePlaybackStage('play() 被 stop/重建流程打断，等待后续事件');
+                    showDiagnostics(url, 'video_play_interrupted', 'play() 被页面切换/清理流程中断，可忽略，等待后续媒体事件');
+                    return;
+                }
+                updatePlaybackStage('video.play() 调用失败');
+                showDiagnostics(url, 'video_play_failed', detail);
+            });
+
+            videoElement.addEventListener('loadedmetadata', () => {
+                updatePlaybackStage('video 已拿到 metadata');
+                markConnected();
+            }, { once: true });
+            videoElement.addEventListener('playing', () => {
+                updatePlaybackStage('video 正在播放');
+                markConnected();
+            }, { once: true });
+            videoWaitingHandler = () => {
+                updatePlaybackStage('video 等待后续数据');
+            };
+            videoStalledHandler = () => {
+                updatePlaybackStage('video 数据接收停顿');
+            };
+            videoElement.addEventListener('waiting', videoWaitingHandler);
+            videoElement.addEventListener('stalled', videoStalledHandler);
+
+            videoElement.onerror = function() {
+                const mediaError = videoElement.error;
+                let detail = 'unknown';
+                if (mediaError) {
+                    detail = `code=${mediaError.code}, message=${mediaError.message || 'n/a'}`;
+                }
+                updatePlaybackStage('HTMLVideoElement 报错');
+                showDiagnostics(url, 'html_video_error', detail);
+            };
+        }
+
+        function playTS(url) {
+            if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) {
+                alert('当前浏览器不支持 HTTP-TS 播放，请使用 Chrome/Edge，或切换到 HLS 协议');
+                return;
+            }
+
+            const videoElement = document.getElementById('videoPlayer');
+
+            tsPlayer = mpegts.createPlayer({
+                type: 'mpegts',
+                isLive: true,
+                hasAudio: false,
+                hasVideo: true,
+                url: url
+            }, {
+                enableWorker: true,
+                enableStashBuffer: false,
+                liveBufferLatencyChasing: true,
+                liveSync: true
+            });
+
+            tsPlayer.attachMediaElement(videoElement);
+            tsPlayer.load();
+
+            tsPlayer.on(mpegts.Events.ERROR, (errorType, errorDetail, errorInfo) => {
+                console.error('TS播放错误:', errorType, errorDetail, errorInfo);
+                updateStatus('连接失败', 'disconnected');
+                alert(`TS 播放失败: ${errorDetail}\n\n请检查 TS 地址是否可访问，以及浏览器是否支持 MSE`);
+            });
+
+            tsPlayer.play().then(() => {
+                updateStatus('已连接', 'connected');
+                document.getElementById('videoCodec').textContent = 'H.264';
+                updateVideoInfo();
+            }).catch(err => {
+                console.error('TS 播放失败:', err);
+                updateStatus('连接失败', 'disconnected');
+            });
+        }
+        
+        // HLS播放
+        function playHLS(url) {
+            const videoElement = document.getElementById('videoPlayer');
+            
+            if (Hls.isSupported()) {
+                hlsPlayer = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true,
+                    backBufferLength: 90,
+                    maxBufferLength: 30,
+                    maxMaxBufferLength: 60
+                });
+                
+                hlsPlayer.loadSource(url);
+                hlsPlayer.attachMedia(videoElement);
+                
+                hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
+                    videoElement.play().then(() => {
+                        updateStatus('已连接', 'connected');
+                        updateVideoInfo();
+                    }).catch(err => {
+                        console.error('播放失败:', err);
+                    });
+                });
+                
+                hlsPlayer.on(Hls.Events.ERROR, (event, data) => {
+                    console.error('HLS播放错误:', data);
+                    if (data.fatal) {
+                        updateStatus('连接失败', 'disconnected');
+                        alert(`播放失败: ${data.type}\n\n请检查:\n1. SRS服务器是否启动\n2. 推流是否正常\n3. HLS文件是否生成`);
+                    }
+                });
+                
+                hlsPlayer.on(Hls.Events.LEVEL_LOADED, (event, data) => {
+                    console.log('HLS级别加载:', data);
+                });
+                
+            } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                // Safari原生支持HLS
+                videoElement.src = url;
+                videoElement.addEventListener('loadedmetadata', () => {
+                    videoElement.play();
+                    updateStatus('已连接', 'connected');
+                    updateVideoInfo();
+                });
+                videoElement.addEventListener('error', (err) => {
+                    console.error('HLS播放错误:', err);
+                    updateStatus('连接失败', 'disconnected');
+                });
+            } else {
+                alert('您的浏览器不支持HLS播放');
+            }
+        }
+
+        async function playWebRTC(url) {
+            const videoElement = document.getElementById('videoPlayer');
+
+            try {
+                rtcPeer = new RTCPeerConnection({
+                    iceServers: []
+                });
+
+                rtcPeer.addTransceiver('video', { direction: 'recvonly' });
+                rtcPeer.addTransceiver('audio', { direction: 'recvonly' });
+
+                rtcPeer.ontrack = (e) => {
+                    if (!videoElement.srcObject) {
+                        videoElement.srcObject = e.streams[0];
+                    }
+                    updateStatus('已连接', 'connected');
+                    updateVideoInfo();
+                };
+
+                rtcPeer.oniceconnectionstatechange = () => {
+                    const state = rtcPeer.iceConnectionState;
+                    if (state === 'checking') {
+                        updateStatus('ICE协商中...', 'loading');
+                    } else if (state === 'connected' || state === 'completed') {
+                        updateStatus('已连接', 'connected');
+                    } else if (state === 'failed' || state === 'disconnected') {
+                        updateStatus('连接失败', 'disconnected');
+                    }
+                };
+
+                const offer = await rtcPeer.createOffer();
+                await rtcPeer.setLocalDescription(offer);
+
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' },
+                    body: offer.sdp
+                });
+
+                if (!resp.ok) {
+                    throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
+                }
+
+                const json = await resp.json();
+                if (json.code !== 0) {
+                    throw new Error(json.msg || 'WebRTC 信令失败');
+                }
+
+                await rtcPeer.setRemoteDescription({
+                    type: 'answer',
+                    sdp: json.sdp
+                });
+
+                document.getElementById('videoCodec').textContent = 'H.264';
+            } catch (err) {
+                console.error('WebRTC播放错误:', err);
+                updateStatus('连接失败', 'disconnected');
+                alert(`播放失败: ${err.message}\n\n请检查 WebRTC 接口和服务状态`);
+                stopPlay();
+            }
+        }
+        
+        // 停止播放
+        function stopPlay() {
+            const videoElement = document.getElementById('videoPlayer');
+
+            clearVideoEventHandlers();
+            
+            if (flvPlayer) {
+                flvPlayer.pause();
+                flvPlayer.unload();
+                flvPlayer.detachMediaElement();
+                flvPlayer.destroy();
+                flvPlayer = null;
+            }
+
+            if (tsPlayer) {
+                tsPlayer.pause();
+                tsPlayer.unload();
+                tsPlayer.detachMediaElement();
+                tsPlayer.destroy();
+                tsPlayer = null;
+            }
+            
+            if (hlsPlayer) {
+                hlsPlayer.destroy();
+                hlsPlayer = null;
+            }
+
+            if (rtcPeer) {
+                rtcPeer.close();
+                rtcPeer = null;
+            }
+            
+            videoElement.pause();
+            videoElement.srcObject = null;
+            videoElement.src = '';
+            
+            updateStatus('未连接', 'disconnected');
+            document.getElementById('urlDisplay').textContent = '当前播放URL: 未连接';
+            document.getElementById('videoCodec').textContent = '-';
+            document.getElementById('resolution').textContent = '-';
+            clearDiagnostics();
+        }
+        
+        // 更新视频信息
+        function updateVideoInfo() {
+            const videoElement = document.getElementById('videoPlayer');
+
+            const width = videoElement.videoWidth;
+            const height = videoElement.videoHeight;
+            if (width && height) {
+                document.getElementById('resolution').textContent = `${width}x${height}`;
+            }
+
+            if (!document.getElementById('videoCodec').textContent ||
+                document.getElementById('videoCodec').textContent === '-') {
+                document.getElementById('videoCodec').textContent = 'H.264';
+            }
+        }
+        
+        // 截图功能
+        function screenshot() {
+            const video = document.getElementById('videoPlayer');
+            
+            if (!video.videoWidth) {
+                alert('请先播放视频');
+                return;
+            }
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
+            const filename = `screenshot_${timestamp}.png`;
+            
+            canvas.toBlob((blob) => {
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                link.click();
+                URL.revokeObjectURL(url);
+                
+                // 提示
+                const statusEl = document.getElementById('status');
+                const originalText = statusEl.textContent;
+                statusEl.textContent = '截图已保存 ✓';
+                setTimeout(() => {
+                    statusEl.textContent = originalText;
+                }, 2000);
+            }, 'image/png');
+        }
+        
+        // 自动播放（可选）
+        // window.onload = function() {
+        //     setTimeout(startPlay, 1000);
+        // };
+        clearDiagnostics();
+    </script>
+</body>
+</html>
